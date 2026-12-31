@@ -5,16 +5,30 @@ interface ViewToggleProps {
   onToggle: () => void;
 }
 
-export const ViewToggle: React.FC<ViewToggleProps> = ({ isClassic, onToggle }) => {
-  return (
-    <button
-      onClick={onToggle}
-      className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white backdrop-blur-md border border-white/15 transition flex items-center gap-2 shadow-sm"
-    >
-      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-      <span>{isClassic ? 'Vertical (Classic)' : 'Horizontal (Stream)'} Mode</span>
-    </button>
-  );
-};
+export const ViewToggle: React.FC<ViewToggleProps> = ({
+  isClassic,
+  onToggle,
+}) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    aria-pressed={isClassic}
+    className="
+      flex items-center gap-2 rounded-xl
+      border border-[var(--oy-border)]
+      bg-[var(--oy-surface)]
+      px-3 py-2 text-xs font-medium
+      text-[var(--oy-text)]
+      transition-colors
+      hover:bg-[var(--oy-surface-elevated)]
+    "
+  >
+    <span className="
+      h-2 w-2 rounded-full bg-[var(--oy-accent)]
+    " />
+
+    {isClassic ? 'Classic Vertical' : 'Horizontal Stream'}
+  </button>
+);
 
 export default ViewToggle;

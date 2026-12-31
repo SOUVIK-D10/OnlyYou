@@ -4,6 +4,7 @@ import { chatApi } from '../hooks/chatApi';
 
 interface MessageState {
   messagesByThread: Record<number, MessageDTO[]>;
+  sessionVersion: number;
   setMessages: (threadId: number, messages: MessageDTO[]) => void;
   addMessage: (threadId: number, message: MessageDTO) => void;
   updateMessage: (threadId: number, updatedMessage: MessageDTO) => void;
@@ -11,10 +12,12 @@ interface MessageState {
   togglePinMessage: (threadId: number, messageId: number) => void;
   markMessagesRead: (threadId: number, messageIds: number[]) => void;
   loadThreadHistory: (threadId: number | null) => Promise<void>;
+  reset: () => void;
 }
 
 export const useMessageStore = create<MessageState>((set, get) => ({
   messagesByThread: {},
+  sessionVersion: 0,
 
   setMessages: (threadId, messages) =>
     set((state) => ({
@@ -109,12 +112,23 @@ export const useMessageStore = create<MessageState>((set, get) => ({
     }),
 
   loadThreadHistory: async (threadId: number | null) => {
+    if (threadId === null) return;
+    const requestVersion = get().sessionVersion;
+
     try {
-      if (threadId === null) return;
       const heavyDTO = await chatApi.getChatById(threadId);
+      // Discard response if user logged out or switched accounts mid-request
+      if (get().sessionVersion !== requestVersion) return;
       get().setMessages(threadId, heavyDTO.messages || []);
     } catch (error) {
+      if (get().sessionVersion !== requestVersion) return;
       console.error(`Failed to load history for thread ${threadId}:`, error);
     }
   },
+
+  reset: () =>
+    set((state) => ({
+      messagesByThread: {},
+      sessionVersion: state.sessionVersion + 1,
+    })),
 }));

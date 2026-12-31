@@ -6,91 +6,124 @@ interface PopupMenuProps {
   onEdit?: (message: MessageDTO) => void;
   onDuplicate?: (message: MessageDTO) => void;
   onDelete?: (message: MessageDTO) => void;
-  onPinToggle?: (message:MessageDTO) => void
+  onPinToggle?: (message: MessageDTO) => void;
 }
 
-function PopupMenu({ message, onEdit, onDuplicate, onDelete, onPinToggle }: PopupMenuProps) {
+function PopupMenu({
+  message,
+  onEdit,
+  onDuplicate,
+  onDelete,
+  onPinToggle,
+}: PopupMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+    if (!isOpen) return;
+
+    const handleOutside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !menuRef.current?.contains(event.target)
+      ) {
         setIsOpen(false);
       }
-    }
+    };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false);
+    };
 
-  const handleSelect = (action: 'edit' | 'duplicate' | 'delete' | 'pin-toggle') => {
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen]);
+
+  const select = (action?: (message: MessageDTO) => void) => {
     setIsOpen(false);
-    if (action === 'edit') onEdit?.(message);
-    if (action === 'duplicate') onDuplicate?.(message);
-    if (action === 'delete') onDelete?.(message);
-    if (action === 'pin-toggle') onPinToggle?.(message);
+    action?.(message);
   };
 
+  const itemClass = `
+    flex w-full items-center rounded-lg px-3 py-2
+    text-left text-sm text-[var(--oy-text)]
+    transition-colors hover:bg-[var(--oy-surface)]
+  `;
+
   return (
-    <div className="relative inline-block text-left" ref={menuRef}>
+    <div ref={menuRef} className="relative shrink-0">
       <button
         type="button"
         aria-expanded={isOpen}
         aria-label="Message actions"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs text-gray-300 transition hover:bg-white/15 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+        className="
+          flex h-8 w-8 items-center justify-center
+          rounded-lg text-[var(--oy-text-muted)]
+          hover:bg-[var(--oy-surface-elevated)]
+          hover:text-[var(--oy-text)]
+          focus-visible:ring-2 focus-visible:ring-[var(--oy-accent)]
+        "
       >
         ⋮
       </button>
 
       {isOpen && (
-        <ul
-          role="menu"
-          className="absolute right-0 z-30 mt-1.5 w-36 overflow-hidden rounded-xl border border-white/15 bg-gray-950/95 py-1 text-xs text-gray-200 shadow-2xl backdrop-blur-xl"
-        >
-            <li role="none">
+        <div className="
+          absolute right-0 top-full z-40 mt-1
+          w-36 rounded-xl border border-[var(--oy-border)]
+          bg-[var(--oy-surface-elevated)]
+          p-1 shadow-xl
+        ">
+          {onPinToggle && (
             <button
-              type="button"
-              role="menuitem"
-              onClick={() => handleSelect('pin-toggle')}
-              className="flex w-full items-center px-3 py-1.5 text-left transition hover:bg-white/10 hover:text-white cursor-pointer"
+              className={itemClass}
+              onClick={() => select(onPinToggle)}
             >
-              {message.isPinned? 'Unpin':'Pin'}
+              {message.isPinned ? 'Unpin' : 'Pin'}
             </button>
-        </li>
-          <li role="none">
+          )}
+
+          {onEdit && (
             <button
-              type="button"
-              role="menuitem"
-              onClick={() => handleSelect('edit')}
-              className="flex w-full items-center px-3 py-1.5 text-left transition hover:bg-white/10 hover:text-white cursor-pointer"
+              className={itemClass}
+              onClick={() => select(onEdit)}
             >
               Edit
             </button>
-          </li>
-          <li role="none">
+          )}
+
+          {onDuplicate && (
             <button
-              type="button"
-              role="menuitem"
-              onClick={() => handleSelect('duplicate')}
-              className="flex w-full items-center px-3 py-1.5 text-left transition hover:bg-white/10 hover:text-white cursor-pointer"
+              className={itemClass}
+              onClick={() => select(onDuplicate)}
             >
               Copy text
             </button>
-          </li>
-          <li role="none" className="my-1 border-t border-white/10" />
-          <li role="none">
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => handleSelect('delete')}
-              className="flex w-full items-center px-3 py-1.5 text-left font-medium text-red-400 transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
-            >
-              Delete
-            </button>
-          </li>
-        </ul>
+          )}
+
+          {onDelete && (
+            <>
+              <div className="my-1 border-t border-[var(--oy-border)]" />
+
+              <button
+                className="
+                  flex w-full rounded-lg px-3 py-2
+                  text-left text-sm text-red-500
+                  hover:bg-red-500/10
+                "
+                onClick={() => select(onDelete)}
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
   );
