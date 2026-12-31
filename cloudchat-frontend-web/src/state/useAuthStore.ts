@@ -3,8 +3,8 @@ import { persist } from 'zustand/middleware';
 import type { TokenDTO } from '../dtos/auth.dto';
 
 export interface AuthUser {
-    email: string;
-    username?: string;
+    email?: string;
+    username: string;
 }
 
 interface AuthState {

@@ -3,26 +3,28 @@ package com.sopvlight.cloudchat_backend.Users.Service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.sopvlight.cloudchat_backend.Exception.GeneralException;
+import com.sopvlight.cloudchat_backend.Message.Service.MessageService;
+import com.sopvlight.cloudchat_backend.Redis.Service.AccessTokenBlacklistService;
+import com.sopvlight.cloudchat_backend.Redis.Service.RefreshTokenCacheService;
 import com.sopvlight.cloudchat_backend.Security.Auth.AuthErrors.AuthorizationFailureException;
-import com.sopvlight.cloudchat_backend.Security.Auth.Model.RefreshToken;
-import com.sopvlight.cloudchat_backend.Security.Auth.Model.UserData;
-import com.sopvlight.cloudchat_backend.Security.Auth.Repo.RefreshTokenRepo;
 import com.sopvlight.cloudchat_backend.Security.Auth.Service.JWTService;
 import com.sopvlight.cloudchat_backend.Security.Auth.Service.RefreshTokenService;
 import com.sopvlight.cloudchat_backend.Standards.Time;
@@ -32,46 +34,71 @@ import com.sopvlight.cloudchat_backend.Users.DTO.TokenDTO;
 import com.sopvlight.cloudchat_backend.Users.Entity.Users;
 import com.sopvlight.cloudchat_backend.Users.Repo.UserRepo;
 
+import io.jsonwebtoken.JwtException;
+
 @Service
-public class UserService implements UserDetailsService {
+public class UserService {
+
     private final UserRepo db;
     private final RefreshTokenService rtService;
-    private final RefreshTokenRepo db2;
+    private final RefreshTokenCacheService refreshTokenCache;
+    private final AccessTokenBlacklistService accessTokenBlacklist;
     private final JWTService jwtService;
-    private final ApplicationContext context;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final Logger log = LoggerFactory.getLogger(UserService.class);
 
     @Autowired
-    public UserService(UserRepo db,
+    public UserService(
+            UserRepo db,
             RefreshTokenService rtService,
-            RefreshTokenRepo db2,
+            RefreshTokenCacheService refreshTokenCache,
+            AccessTokenBlacklistService accessTokenBlacklist,
             JWTService jwtService,
-            ApplicationContext context) {
+            PasswordEncoder passwordEncoder,
+            @Lazy AuthenticationManager authenticationManager) {
         this.db = db;
         this.rtService = rtService;
-        this.db2 = db2;
+        this.refreshTokenCache = refreshTokenCache;
+        this.accessTokenBlacklist = accessTokenBlacklist;
         this.jwtService = jwtService;
-        this.context = context;
+        this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
     }
 
+    @Transactional
     public HttpStatus register(SignUpDTO dto) throws GeneralException {
-        if (db.findByEmail(dto.email()) != null)
+        if (db.findByEmail(dto.email()) != null) {
             throw new GeneralException("409:Email already exists");
-        BCryptPasswordEncoder encoder = context.getBean(BCryptPasswordEncoder.class);
-        Users user = new Users(dto.email(),dto.username(),encoder.encode(dto.password()));
+        }
+        if (db.findByUsername(dto.username()) != null) {
+            throw new GeneralException("409:Username already exists");
+        }
+
+        Users user = new Users(
+                dto.email(),
+                dto.username(),
+                passwordEncoder.encode(dto.password()));
         db.save(user);
         return HttpStatus.CREATED;
     }
 
+    @Transactional
     public TokenDTO login(SignInDTO dto) throws AuthorizationFailureException {
-        AuthenticationManager manager = context.getBean(AuthenticationManager.class);
-        Authentication auth = manager
-                .authenticate(new UsernamePasswordAuthenticationToken(dto.email(), dto.password()));
-        if (!auth.isAuthenticated())
-            throw new AuthorizationFailureException("Incorrect email or password");
-        Users user = db.findByEmail(dto.email());
+        Authentication auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(dto.username(), dto.password()));
+        if (!auth.isAuthenticated()) {
+            throw new AuthorizationFailureException("Incorrect username or password");
+        }
+
+        Users user = db.findByUsername(dto.username());
+        if (user == null) {
+            throw new AuthorizationFailureException("user not found");
+        }
+
         user.setLastLogin(Time.now());
         db.save(user);
-        return generateToken(user.getEmail(), user.getId(),user.getUsername());
+        return generateToken(user.getUsername(), user.getId());
     }
 
     public String generateSha256(String input) {
@@ -84,62 +111,101 @@ public class UserService implements UserDetailsService {
         }
     }
 
-    private TokenDTO generateToken(String username, int id,String uniqueName) {
-        String accessToken = jwtService.generateToken(username);
-        String refreshToken = rtService.generateToken(username);
-        String refreshTokenEncode = generateSha256(refreshToken);
-        db2.save(new RefreshToken(id, refreshTokenEncode));
-        return new TokenDTO(accessToken, refreshToken,uniqueName);
-    }
-
-    @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        Users user = db.findByEmail(email);
-        if (user == null)
-            throw new UsernameNotFoundException("Email No registered");
-        return new UserData(user);
+    private TokenDTO generateToken(String subject, int id) {
+        String accessToken = jwtService.generateToken(subject);
+        String refreshToken = rtService.generateToken(subject);
+        String refreshTokenHash = generateSha256(refreshToken);
+        refreshTokenCache.save(id, refreshTokenHash);
+        return new TokenDTO(accessToken, refreshToken, subject);
     }
 
     public TokenDTO refresh(String refreshToken) throws AuthorizationFailureException {
-        RefreshToken token = db2.findByToken(generateSha256(refreshToken));
-        if (token == null || rtService.isTokenExpired(refreshToken))
+        if (refreshToken == null || refreshToken.isBlank() || rtService.isTokenExpired(refreshToken)) {
             throw new AuthorizationFailureException("Invalid Token");
-        Users user = db.findById(token.getUserId()).orElseThrow(() -> new AuthorizationFailureException("Invalid User"));
-        if (!user.getEmail().equals(rtService.extractUserName(refreshToken)))
+        }
+
+        String tokenHash = generateSha256(refreshToken);
+        Integer cachedUserId = refreshTokenCache.findUserIdByHash(tokenHash);
+        if (cachedUserId == null) {
+            throw new AuthorizationFailureException("Invalid Token");
+        }
+
+        Users user = db.findById(cachedUserId)
+                .orElseThrow(() -> new AuthorizationFailureException("Invalid User"));
+
+        String tokenSubject = rtService.extractUserName(refreshToken);
+        if (tokenSubject == null || !tokenSubject.equals(user.getUsername())) {
+            refreshTokenCache.revokeByHash(tokenHash);
             throw new AuthorizationFailureException("Invalid User");
-        return generateToken(user.getEmail(), user.getId(),user.getUsername());
+        }
+
+        // Rotate: invalidate old refresh token before issuing a replacement
+        refreshTokenCache.revokeByHash(tokenHash);
+        return generateToken(user.getUsername(), user.getId());
     }
 
-    public void endSession(UserDetails usd) throws AuthorizationFailureException {
-        if (usd == null) throw new AuthorizationFailureException("Invalid User");
-        Users user = db.findByEmail(usd.getUsername());
-        if (user == null)
+    public void endSession(UserDetails usd, String bearerAccessToken) throws AuthorizationFailureException {
+        if (usd == null) {
             throw new AuthorizationFailureException("Invalid User");
-        db2.deleteById(user.getId());
+        }
+        Users user = db.findByUsername(usd.getUsername());
+        if (user == null) {
+            throw new AuthorizationFailureException("Invalid User");
+        }
+
+        refreshTokenCache.revokeByUserId(user.getId());
+        blacklistAccessToken(bearerAccessToken);
+    }
+
+    private void blacklistAccessToken(String bearerOrRawToken) {
+        if (bearerOrRawToken == null || bearerOrRawToken.isBlank()) {
+
+            return;
+        }
+        String token = bearerOrRawToken.regionMatches(true, 0, "Bearer ", 0, 7)
+                ? bearerOrRawToken.substring(7).trim()
+                : bearerOrRawToken.trim();
+        if (token.isEmpty()) {
+            log.debug("Empty :)");
+            return;
+        }
+        try {
+            Duration remainingTtl = jwtService.getRemainingTtl(token);
+            accessTokenBlacklist.blacklist(token, remainingTtl);
+            log.debug("Token gone");
+        } catch (JwtException ignored) {
+            log.error(token+" is malformed or other issue");
+            // Expired or malformed token needs no blacklist entry
+        }
     }
 
     public int getUserIdByUsername(String username) throws GeneralException {
         Users user = db.findByUsername(username);
-        if (user == null)
+        if (user == null) {
             throw new GeneralException("400:User not found");
+        }
         return user.getId();
     }
+
     public Set<Integer> getUserIdsByUsernames(Set<String> usernames) throws GeneralException {
         Set<Integer> ids = db.fetchAllIdsByUsernames(usernames);
-        if (ids.isEmpty())
+        if (ids.isEmpty()) {
             throw new GeneralException("400:Users not found");
+        }
         return ids;
     }
+
     public String getUsernameByUserId(int userId) throws GeneralException {
-        Users user = db.getReferenceById(userId);
-        if (user == null)
-            throw new GeneralException("400:User not found");
+        Users user = db.findById(userId)
+                .orElseThrow(() -> new GeneralException("400:User not found"));
         return user.getUsername();
     }
+
     public Set<String> getUsernameByUserId(Set<Integer> ids) throws GeneralException {
         Set<String> usernames = db.fetchAllUsernamesByIds(ids);
-        if (usernames.isEmpty())
+        if (usernames.isEmpty()) {
             throw new GeneralException("404:No Participants");
+        }
         return usernames;
     }
 }

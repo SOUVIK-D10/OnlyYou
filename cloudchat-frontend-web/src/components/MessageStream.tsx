@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { MyMessage, TheirMessage } from './Message';
 import type { MessageDTO } from '../dtos/message.dto';
 import { chatApi } from '../hooks/chatApi';
@@ -29,9 +29,11 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
   const flushTimerRef = useRef<number | null>(null);
 
   const activeThreadId = messages[0]?.threadId;
+  const activeThreadIdRef = useRef<number | undefined>(activeThreadId);
+  activeThreadIdRef.current = activeThreadId;
 
-  const flushReadQueue = async () => {
-    const threadIdAtFlush = activeThreadId;
+  const flushReadQueue = useCallback(async () => {
+    const threadIdAtFlush = activeThreadIdRef.current;
     if (!threadIdAtFlush || document.visibilityState !== 'visible') return;
     if (pendingIdsRef.current.size === 0) return;
 
@@ -56,13 +58,21 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
         }
       });
     } catch (err) {
+      // Re-queue failed IDs if we are still on the same thread so they can retry.
+      if (activeThreadIdRef.current === threadIdAtFlush) {
+        batch.forEach((id) => {
+          if (!markedIdsRef.current.has(id)) {
+            pendingIdsRef.current.add(id);
+          }
+        });
+      }
       console.error('Failed to mark messages read:', err);
     } finally {
       batch.forEach((id) => inFlightIdsRef.current.delete(id));
     }
-  };
+  }, []);
 
-  const scheduleFlush = () => {
+  const scheduleFlush = useCallback(() => {
     if (flushTimerRef.current !== null) {
       window.clearTimeout(flushTimerRef.current);
     }
@@ -70,7 +80,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
       flushTimerRef.current = null;
       void flushReadQueue();
     }, 400);
-  };
+  }, [flushReadQueue]);
 
   // Reset local tracking when switching threads
   useEffect(() => {
@@ -94,7 +104,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
         let queued = false;
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          const msgId = nodeToIdRef.current.get(entry.target);
+          const msgId = nodeToIdRef.current.get(entry.target as HTMLDivElement);
           if (
             msgId == null ||
             inFlightIdsRef.current.has(msgId) ||
@@ -124,7 +134,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
         flushTimerRef.current = null;
       }
     };
-  }, [isClassic, activeThreadId, isLoading, messages.length]);
+  }, [isClassic, activeThreadId, isLoading, messages.length, scheduleFlush]);
 
   const registerUnreadRef =
     (msgId: number, isRead?: boolean) => (el: HTMLDivElement | null) => {
@@ -171,12 +181,20 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
     );
   }
 
+  const handleDelete = async (msg: MessageDTO) => {
+    try {
+      await chatApi.deleteMessage(msg.threadId, msg.id);
+    } catch (error) {
+      console.error('Failed to delete message:', error);
+    }
+  };
+
   // Classic (WhatsApp-style Vertical Stream)
   if (isClassic) {
     return (
       <div
         ref={scrollContainerRef}
-        className="flex-1 px-6 py-4 overflow-y-auto flex flex-col gap-4"
+        className="flex-1 min-h-0 px-2 py-3 sm:px-6 sm:py-4 overflow-y-auto overscroll-contain flex flex-col gap-4"
       >
         {messages.map((msg) => {
           const isOwn =
@@ -189,6 +207,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
               message={msg}
               onPinToggle={() => chatApi.togglePin(msg.threadId, msg.id)}
               onEditMessage={handleEdit}
+              onDeleteMessage={handleDelete}
             />
           ) : (
             <div key={msg.id} ref={registerUnreadRef(msg.id, isRead)} className="w-full">
@@ -205,7 +224,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
   return (
     <div
       ref={scrollContainerRef}
-      className="flex-1 px-8 overflow-x-auto overflow-y-hidden flex items-center gap-6"
+      className="flex-1 min-h-0 px-4 sm:px-8 overflow-x-auto overflow-y-hidden overscroll-x-contain flex items-center gap-4 sm:gap-6"
     >
       {messages.map((msg) => {
         const isOwn =
@@ -218,6 +237,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
             message={msg}
             onPinToggle={() => chatApi.togglePin(msg.threadId, msg.id)}
             onEditMessage={handleEdit}
+            onDeleteMessage={handleDelete}
           />
         ) : (
           <div

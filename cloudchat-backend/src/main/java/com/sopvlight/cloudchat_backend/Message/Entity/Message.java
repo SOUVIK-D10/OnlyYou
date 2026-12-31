@@ -2,6 +2,7 @@ package com.sopvlight.cloudchat_backend.Message.Entity;
 
 import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -15,6 +16,7 @@ public class Message {
     @GeneratedValue(strategy = GenerationType.AUTO)
     private Long id;
     private Long threadId;
+    @Column(columnDefinition = "TEXT")
     private String content;
     private int senderId;
     private LocalDateTime timestamp;

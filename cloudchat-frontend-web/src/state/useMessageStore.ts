@@ -9,6 +9,7 @@ interface MessageState {
   updateMessage: (threadId: number, updatedMessage: MessageDTO) => void;
   removeMessage: (threadId: number, messageId: number) => void;
   togglePinMessage: (threadId: number, messageId: number) => void;
+  markMessagesRead: (threadId: number, messageIds: number[]) => void;
   loadThreadHistory: (threadId: number | null) => Promise<void>;
 }
 
@@ -43,7 +44,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       const current = state.messagesByThread[threadId] || [];
       const newMessages = current.map((m) =>
         m.id === updatedMessage.id
-          ? { ...m, ...updatedMessage, isEdited: true }
+          ? { ...m, ...updatedMessage, isEdited: updatedMessage.isEdited }
           : m
       );
       return {
@@ -75,6 +76,34 @@ export const useMessageStore = create<MessageState>((set, get) => ({
         messagesByThread: {
           ...state.messagesByThread,
           [threadId]: newMessages,
+        },
+      };
+    }),
+
+  markMessagesRead: (threadId, messageIds) =>
+    set((state) => {
+      if (messageIds.length === 0) return state;
+
+      const current = state.messagesByThread[threadId];
+      if (!current || current.length === 0) return state;
+
+      const targetIds = new Set(messageIds);
+      let changed = false;
+
+      const updatedMessages = current.map((m) => {
+        if (!targetIds.has(m.id) || m.isRead) {
+          return m;
+        }
+        changed = true;
+        return { ...m, isRead: true };
+      });
+
+      if (!changed) return state;
+
+      return {
+        messagesByThread: {
+          ...state.messagesByThread,
+          [threadId]: updatedMessages,
         },
       };
     }),

@@ -42,8 +42,8 @@ export const MyMessage: React.FC<MessageProps> = ({
 
   if (isClassicLayout) {
     return (
-      <div className="group flex flex-col items-end w-full px-4">
-        <div className="flex items-center gap-1.5 max-w-[65%]">
+      <div className="group flex flex-col items-end w-full px-1 sm:px-4">
+        <div className="flex items-center gap-1.5 max-w-[85%] sm:max-w-[65%]">
           <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             <PopupMenu
               message={message}
@@ -141,14 +141,14 @@ export const TheirMessage: React.FC<MessageProps> = ({ message }) => {
     const isSystem = message.sender_username === 'System';
 
     return (
-      <div className={`flex flex-col ${isSystem ? 'items-center' : 'items-start'} w-full px-4`}>
+      <div className={`flex flex-col ${isSystem ? 'items-center' : 'items-start'} w-full px-1 sm:px-4`}>
         {!isSystem && (
           <span className="text-[10px] text-gray-400 mb-1 px-1 font-medium">
             {message.sender_username}
           </span>
         )}
         <div
-          className={`px-4 py-3 rounded-2xl shadow-md text-sm backdrop-blur-md relative max-w-[65%] break-words ${
+          className={`px-4 py-3 rounded-2xl shadow-md text-sm backdrop-blur-md relative max-w-[85%] sm:max-w-[65%] break-words ${
             isSystem
               ? 'bg-white/5 border border-white/10 text-gray-400 mx-auto text-center'
               : 'bg-white/10 border border-white/15 text-gray-200 rounded-tl-none'

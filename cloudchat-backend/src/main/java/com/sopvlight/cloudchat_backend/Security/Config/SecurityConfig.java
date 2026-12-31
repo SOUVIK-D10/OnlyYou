@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -19,7 +20,6 @@ import com.sopvlight.cloudchat_backend.Security.Auth.AuthErrors.DelegatedAuthent
 import com.sopvlight.cloudchat_backend.Security.Auth.Filter.AuthRateLimitFilter;
 import com.sopvlight.cloudchat_backend.Security.Auth.Filter.JWTFilter;
 import com.sopvlight.cloudchat_backend.Standards.Links;
-import com.sopvlight.cloudchat_backend.Users.Service.UserService;
 
 @Configuration
 @EnableWebSecurity
@@ -57,7 +57,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public DaoAuthenticationProvider authenticationProvider(UserService userService) {
+    public DaoAuthenticationProvider authenticationProvider(UserDetailsService userService) {
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userService);
         authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;

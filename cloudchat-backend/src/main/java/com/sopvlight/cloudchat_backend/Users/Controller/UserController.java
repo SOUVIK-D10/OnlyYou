@@ -18,12 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sopvlight.cloudchat_backend.Security.Auth.AuthErrors.AuthorizationFailureException;
 import com.sopvlight.cloudchat_backend.Exception.GeneralException;
 import com.sopvlight.cloudchat_backend.Message.Service.MessageService;
-import com.sopvlight.cloudchat_backend.Security.Auth.Model.UserData;
 import com.sopvlight.cloudchat_backend.Users.DTO.SignInDTO;
 import com.sopvlight.cloudchat_backend.Users.DTO.SignUpDTO;
 import com.sopvlight.cloudchat_backend.Users.DTO.TokenDTO;
 import com.sopvlight.cloudchat_backend.Users.Service.UserService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +36,7 @@ public class UserController {
     private final boolean secureCookie;
     private final String sameSitePolicy;
     private final long maxAge;
-    private final Logger log = LoggerFactory.getLogger(MessageService.class);
+    private final Logger log = LoggerFactory.getLogger(UserController.class);
     @Autowired
     public UserController(UserService service, 
     @Value("${software.cookie.secure:true}") boolean secureCookie, 
@@ -44,9 +44,9 @@ public class UserController {
     @Value("${software.cookie.maxAge:36000000}") long maxAge){
         this.service=service;
         this.secureCookie=secureCookie;
-        System.out.println("Secure "+secureCookie);
+        // System.out.println("Secure "+secureCookie);
         this.sameSitePolicy=sameSitePolicy;
-        System.out.println("POLICY:"+sameSitePolicy);
+        // System.out.println("POLICY:"+sameSitePolicy);
         this.maxAge=maxAge;
     }
     @PostMapping("/register")
@@ -83,8 +83,11 @@ public class UserController {
                 .body(dto);
     }
     @PostMapping("/logout")
-    public ResponseEntity<TokenDTO> logoutUser(@AuthenticationPrincipal UserDetails uds) throws AuthorizationFailureException{
-        service.endSession(uds);
+    public ResponseEntity<TokenDTO> logoutUser(@AuthenticationPrincipal UserDetails uds, HttpServletRequest request) throws AuthorizationFailureException{
+        String rawToken = request.getHeader("Authorization");
+        if(rawToken==null || !rawToken.startsWith("Bearer ")) throw new AuthorizationFailureException("Invalid Token used for login");
+        String token = rawToken.substring(7).trim();
+        service.endSession(uds,token);
         ResponseCookie cleared = buildRefreshCookie("", Duration.ZERO);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cleared.toString())
@@ -100,5 +103,11 @@ public class UserController {
                 .path("/api/auth")
                 .maxAge(maxAge)
                 .build();
+    }
+    public ResponseEntity<String> forgetPassword(){
+        return null;
+    }
+    public ResponseEntity<TokenDTO> changePassword(){
+        return null;
     }
 }

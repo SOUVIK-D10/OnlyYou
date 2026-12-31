@@ -8,13 +8,13 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
-public class CacheService {
+public class GeneralCacheService {
 
     private static final String CACHE_PREFIX = "cache:";
 
     private final RedisTemplate<String, Object> jsonRedisTemplate;
 
-    public CacheService(RedisTemplate<String, Object> jsonRedisTemplate) {
+    public GeneralCacheService(RedisTemplate<String, Object> jsonRedisTemplate) {
         this.jsonRedisTemplate = jsonRedisTemplate;
     }
 

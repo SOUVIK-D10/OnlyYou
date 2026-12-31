@@ -3,6 +3,7 @@ package com.sopvlight.cloudchat_backend.Security.Auth.Filter;
 import java.io.IOException;
 import java.time.Duration;
 
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -34,18 +35,18 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.rateLimitService = rateLimitService;
     }
 
-    // @Override
+    @Override
     // --------- ONLY USE IF RATE LIMIT SPECIFIC FOR AUTH URLs
-    // protected boolean shouldNotFilter(HttpServletRequest request) {
-    //     if (!HttpMethod.POST.matches(request.getMethod())) {
-    //         return true;
-    //     }
-    //     String path = normalizePath(request);
-    //     return !(
-    //         path.equals(LOGIN_PATH) ||
-    //         path.equals(REGISTER_PATH) ||
-    //         path.equals(REFRESH_PATH));
-    // }
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        if (!HttpMethod.POST.matches(request.getMethod())) {
+            return true;
+        }
+        String path = normalizePath(request);
+        return !(
+            path.equals(LOGIN_PATH) ||
+            path.equals(REGISTER_PATH) ||
+            path.equals(REFRESH_PATH));
+    }
 
     @Override
     protected void doFilterInternal(

@@ -1,5 +1,6 @@
 package com.sopvlight.cloudchat_backend.Security.Auth.Service;
 
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
@@ -63,5 +64,10 @@ public class JWTService {
     public <T> T extractClaim(String token,Function<Claims,T> claimResolver){
         final Claims claims= extractAllClaims(token);
         return claimResolver.apply(claims);
+    }
+    public Duration getRemainingTtl(String token) {
+        Date exp = extractExpiration(token);
+        long millisLeft = exp.getTime() - System.currentTimeMillis();
+        return millisLeft > 0 ? Duration.ofMillis(millisLeft) : Duration.ZERO;
     }
 }

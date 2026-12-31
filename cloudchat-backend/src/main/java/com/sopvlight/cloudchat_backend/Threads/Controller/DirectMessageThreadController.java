@@ -29,7 +29,7 @@ public class DirectMessageThreadController {
 
     @PostMapping("/connect/{username}")
     public ResponseEntity<Long> createChat(@AuthenticationPrincipal UserData user, @PathVariable String username ) throws GeneralException{
-        Long threadId = service.createPrivateThread(user.getUserId(), user.getUniqueName(), username);
+        Long threadId = service.createPrivateThread(user.getUserId(), user.getUsername(), username);
         return new ResponseEntity<>(threadId,HttpStatus.CREATED);
     }   
     @GetMapping("/get/all")

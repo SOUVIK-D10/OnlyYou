@@ -33,7 +33,7 @@ public class MessageService {
         this.broadcastService=broadcastService;
         this.threadService=threadService;
     }
-    @Transactional
+    
     private MessageDTO saveMessage(Long threadId, String content, int senderId) throws GeneralException{
         Message message = new Message(threadId, content, senderId);
         message = messageRepo.save(message);
@@ -50,6 +50,7 @@ public class MessageService {
                                         m.isRead(),
                                         m.isStarred());
     }
+    @Transactional
     public void sendMessage(Long threadId, String content, int senderId) throws GeneralException{
         threadService.getThreadById(threadId).validateMessagingPermissions(senderId);
         MessageDTO dto = saveMessage(threadId, content, senderId);
@@ -74,14 +75,18 @@ public class MessageService {
         MessageDTO dto = mapMessageToMessageDTO(msg);
         broadcastService.sendMessage(threadId, dto);
     }
+    @Transactional
     public void deleteMessage(int userId, Long threadId, Long id) throws GeneralException {
         int ok = messageRepo.softDeleteById(id, threadId, userId); 
         if(ok < 1) throw new GeneralException("400:Either requested message is invalid or you don't have sufficient permissions");
+        broadcastService.msgDeleteSignal(threadId, id);
     }
+    @Transactional
     public void pinToggle(int userId, Long threadId, Long id) throws GeneralException {
         int ok = messageRepo.togglePin(id, threadId, userId); 
         if(ok < 1) throw new GeneralException("400:Either requested message is invalid or you don't have sufficient permissions");
     }
+    @Transactional
     public void starToggle(int userId, Long threadId, Long id) throws GeneralException {
         int ok = messageRepo.toggleStar(id, threadId, userId); 
         if(ok < 1) throw new GeneralException("400:Either requested message is invalid or you don't have sufficient permissions");
@@ -92,5 +97,6 @@ public class MessageService {
         threadService.getThreadById(threadId).validateListeningPermissions(userId);
         int ok = messageRepo.markMessagesRead(threadId, ids,userId);
         if(ok < 1) throw new GeneralException("400:Either requested message is invalid or you don't have sufficient permissions");
+        broadcastService.msgReadSignal(threadId, ids);
     }
 }

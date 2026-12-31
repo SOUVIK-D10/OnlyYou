@@ -1,9 +1,28 @@
 import axios from 'axios';
 import { useAuthStore } from '../state/useAuthStore';
 import type { TokenDTO } from '../dtos/auth.dto';
-import { API_BASE_URL } from '../config';
-import { isDev } from '../config';
+import { API_BASE_URL, isDev } from '../config';
 
+type TokenRefreshListener = (tokens: TokenDTO) => void;
+
+const refreshListeners = new Set<TokenRefreshListener>();
+
+export function onAccessTokenRefreshed(listener: TokenRefreshListener): () => void {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
+}
+
+function notifyRefreshListeners(tokens: TokenDTO): void {
+  refreshListeners.forEach((listener) => {
+    try {
+      listener(tokens);
+    } catch (err) {
+      if (isDev) console.warn('[Auth] Refresh listener failed:', err);
+    }
+  });
+}
 
 export const api = axios.create({
   baseURL: `${API_BASE_URL}/api`,
@@ -18,6 +37,7 @@ api.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().token;
     if (token) {
+      config.headers = config.headers ?? {};
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -26,10 +46,11 @@ api.interceptors.request.use(
 );
 
 let refreshPromise: Promise<TokenDTO> | null = null;
+let proactiveRefreshTimer: number | null = null;
+
+const TEN_MINUTES_MS = 10 * 60 * 1000;
 
 export async function refreshAccessToken(): Promise<TokenDTO> {
-  // Inside refreshAccessToken() or right after setAuth(...)
-  console.log('Access token in memory1:', useAuthStore.getState().token);
   if (!refreshPromise) {
     refreshPromise = axios
       .post<TokenDTO>(
@@ -42,14 +63,51 @@ export async function refreshAccessToken(): Promise<TokenDTO> {
           },
         }
       )
-      .then((res) => res.data)
+      .then((res) => {
+        const tokens = res.data;
+        if (!tokens?.accessToken) {
+          throw new Error('Refresh response missing accessToken');
+        }
+        const currentUser = useAuthStore.getState().user;
+        useAuthStore.getState().setAuth(tokens, currentUser);
+        notifyRefreshListeners(tokens);
+        return tokens;
+      })
       .finally(() => {
         refreshPromise = null;
       });
   }
-  // Inside refreshAccessToken() or right after setAuth(...)
-  console.log('Access token in memory2:', useAuthStore.getState().token);
+
   return refreshPromise;
+}
+
+export function startAutoTokenRefresh(intervalMs: number = TEN_MINUTES_MS): () => void {
+  stopAutoTokenRefresh();
+
+  const tick = async () => {
+    if (document.visibilityState === 'hidden') return;
+    const { isAuthenticated, token, user, username } = useAuthStore.getState();
+    if (!isAuthenticated && !token && !user && !username) return;
+
+    try {
+      await refreshAccessToken();
+    } catch {
+      // Let the next API 401 interceptor or ProtectedRoute handle expired sessions cleanly.
+    }
+  };
+
+  proactiveRefreshTimer = window.setInterval(() => {
+    void tick();
+  }, intervalMs);
+
+  return () => stopAutoTokenRefresh();
+}
+
+export function stopAutoTokenRefresh(): void {
+  if (proactiveRefreshTimer !== null) {
+    window.clearInterval(proactiveRefreshTimer);
+    proactiveRefreshTimer = null;
+  }
 }
 
 api.interceptors.response.use(
@@ -59,8 +117,8 @@ api.interceptors.response.use(
     if (!originalRequest) {
       return Promise.reject(error);
     }
-    const requestUrl = originalRequest.url || '';
 
+    const requestUrl = originalRequest.url || '';
     if (
       requestUrl.endsWith('/auth/login') ||
       requestUrl.endsWith('/auth/register') ||
@@ -74,24 +132,14 @@ api.interceptors.response.use(
 
       try {
         const newTokens = await refreshAccessToken();
-        // Inside refreshAccessToken() or right after setAuth(...)
-        console.log('Access token in memory3:', useAuthStore.getState().token);
-        const currentUser = useAuthStore.getState().user;
-        // if (!currentUser) {
-        //   throw new Error('Missing user');
-        // }
-
-        useAuthStore.getState().setAuth(newTokens, currentUser);
-        // Inside refreshAccessToken() or right after setAuth(...)
-        console.log('Access token in memory4:', useAuthStore.getState().token);
-
         originalRequest.headers = originalRequest.headers ?? {};
         originalRequest.headers.Authorization = `Bearer ${newTokens.accessToken}`;
         return api(originalRequest);
       } catch (refreshError) {
+        stopAutoTokenRefresh();
         useAuthStore.getState().logout();
         if (window.location.pathname !== '/auth') {
-          window.location.href = '/auth';
+          window.location.replace('/auth');
         }
         return Promise.reject(refreshError);
       }

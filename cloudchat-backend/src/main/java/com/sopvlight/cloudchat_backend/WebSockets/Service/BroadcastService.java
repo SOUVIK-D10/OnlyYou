@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 
 import com.sopvlight.cloudchat_backend.Message.DTO.MessageDTO;
 import com.sopvlight.cloudchat_backend.Threads.DTO.DirectMessageThreadLightDTO;
+import com.sopvlight.cloudchat_backend.WebSockets.DTO.ThreadEnvelopType;
+import com.sopvlight.cloudchat_backend.WebSockets.DTO.ThreadUpdatesEnvelop;
 
 @Service
 public class BroadcastService {
@@ -20,17 +22,22 @@ public class BroadcastService {
     private SimpMessagingTemplate messagingTemplate;
     public void sendMessage(Long threadId, MessageDTO dto) {
         String destination = "/topic/thread/" + threadId;
-        messagingTemplate.convertAndSend(destination, dto);
+        ThreadUpdatesEnvelop<MessageDTO> envelop = new ThreadUpdatesEnvelop<MessageDTO>(ThreadEnvelopType.MESSAGE_CREATED, dto);
+        messagingTemplate.convertAndSend(destination, envelop);
     }
     public void newThreadNotification(String username, DirectMessageThreadLightDTO dto){
         String destination="/topic/"+username+"/new/thread";
-        log.info(destination+" sending thread notification from "+dto.name());
         messagingTemplate.convertAndSend(destination,dto);
-        log.info(destination+" sent thread notification from "+dto.name());
     }
     public void msgReadSignal(Long threadId, List<Long> ids){
-        String destination = "/topic/thread/" + threadId +"/updates";
-        messagingTemplate.convertAndSend(destination, ids);
+        String destination = "/topic/thread/" + threadId;
+        ThreadUpdatesEnvelop<List<Long>> envelop = new ThreadUpdatesEnvelop<List<Long>>(ThreadEnvelopType.READ_RECEIPT, ids);
+        messagingTemplate.convertAndSend(destination, envelop);
+    }
+    public void msgDeleteSignal(Long threadId, Long id){
+        String destination = "/topic/thread/" + threadId;
+        ThreadUpdatesEnvelop<Long> envelop = new ThreadUpdatesEnvelop<>(ThreadEnvelopType.MESSAGE_DELETED, id);
+        messagingTemplate.convertAndSend(destination, envelop);
     }
     // public <T> void msgStatusUpdateBroadcast(String field, T currentStatus, Long threadId){
     //     HashMap<String,Object> payload = new HashMap<>();

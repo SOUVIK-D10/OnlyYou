@@ -1,6 +1,6 @@
 package com.sopvlight.cloudchat_backend.Message.Repo;
 
-import java.util.Collection;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -38,7 +38,7 @@ public interface MessageRepo extends JpaRepository<Message, Long> {
 
     @Transactional
     @Modifying
-    @Query("UPDATE Message m SET m.isPinned = CASE WHEN m.isStarred = TRUE THEN FALSE ELSE TRUE END WHERE m.id = :id AND m.threadId = :threadId AND m.senderId = :userId AND m.isDeleted = FALSE")
+    @Query("UPDATE Message m SET m.isStarred = CASE WHEN m.isStarred = TRUE THEN FALSE ELSE TRUE END WHERE m.id = :id AND m.threadId = :threadId AND m.senderId = :userId AND m.isDeleted = FALSE")
     int toggleStar(@Param("id") Long id, @Param("threadId") Long threadId, @Param("userId") int userId);
 
     @Modifying

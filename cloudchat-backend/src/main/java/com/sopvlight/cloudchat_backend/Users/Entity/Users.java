@@ -28,7 +28,7 @@ public class Users {
     private Role role;
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
-    @Column(nullable = false, updatable = false)
+    @Column(nullable = false, updatable = true)
     private LocalDateTime lastLogin;
     
     public Users(){}
@@ -78,5 +78,8 @@ public class Users {
     }
     public Role getRole() {
         return role;
+    }
+    public void setId(int id) {
+        this.id=id;
     }
 }

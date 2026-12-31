@@ -10,6 +10,6 @@ export interface UserDTO {
 }
 
 export interface LoginDTO {
-  email: string;
+  username: string;
   password: string;
 }

@@ -3,6 +3,7 @@ import { useAuthStore } from '../state/useAuthStore';
 import { useSettingsStore } from '../state/useSettingsStore';
 import { useThreadStore } from '../state/useThreadStore';
 import { wsService } from '../hooks/websocketService';
+import { api, stopAutoTokenRefresh } from '../hooks/api';
 
 interface VerticalRailProps {
   activeThreadId: number | null;
@@ -56,21 +57,33 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
   const { logout, user, username } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'dm' | 'groups' | 'channels'>('dm');
   const [showSettings, setShowSettings] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   
   // Connect button & input state for adding new contacts
   const [showConnectInput, setShowConnectInput] = useState(false);
   const [targetUsername, setTargetUsername] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
 
-  const { threads, fetchThreads, isLoadingThreads, connectThread } = useThreadStore();
+  const { threads, isLoadingThreads, connectThread } = useThreadStore();
 
   useEffect(() => {
-    fetchThreads();
-  }, [fetchThreads]);
+    if (username) wsService.subscribeForNewThreads();
+  }, [username]);
 
-  useEffect(()=>{
-    if(username) wsService.subscribeForNewThreads();
-  },[username]);
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Proceed with local cleanup even if token was already expired/blacklisted.
+    } finally {
+      stopAutoTokenRefresh();
+      wsService.disconnect();
+      logout();
+      setIsLoggingOut(false);
+    }
+  };
 
   const handleConnectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,15 +92,18 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
     setIsConnecting(true);
     try {
       const threadId = await connectThread(targetUsername.trim());
-      onSelectThread(threadId); // Open the newly connected thread immediately
+      onSelectThread(threadId);
       setTargetUsername('');
       setShowConnectInput(false);
-    } catch (error) {
+    } catch {
       alert('Could not connect with user. Check the username.');
     } finally {
       setIsConnecting(false);
     }
   };
+
+  const displayName = username || user?.username || 'Operator';
+  const avatarInitial = displayName[0]?.toUpperCase() || 'CC';
 
   return (
     <>
@@ -100,7 +116,7 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
 
       <aside className={`
         fixed md:relative inset-y-0 left-0 z-40 
-        w-72 h-screen bg-gray-950/90 md:bg-black/40 backdrop-blur-2xl 
+        w-[min(18rem,calc(100vw-3rem))] h-dvh bg-gray-950/90 md:bg-black/40 backdrop-blur-2xl
         border-r md:border-r md:border-l border-white/10 
         flex flex-col justify-between shadow-2xl transition-transform duration-300 ease-in-out
         ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
@@ -120,6 +136,7 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
           <button 
             onClick={onClose}
             className="md:hidden text-gray-400 hover:text-white p-1 text-sm"
+            aria-label="Close navigation"
           >
             ✕
           </button>
@@ -174,7 +191,6 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between px-2 mb-1">
                     <span className="text-[10px] uppercase tracking-wider text-gray-500 font-bold">Direct Messages</span>
-                    {/* [+] Button to connect with new users */}
                     <button
                       onClick={() => setShowConnectInput(!showConnectInput)}
                       title="Connect with user"
@@ -184,7 +200,6 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
                     </button>
                   </div>
 
-                  {/* Inline Connect Form */}
                   {showConnectInput && (
                     <form onSubmit={handleConnectSubmit} className="p-2 mb-2 bg-white/5 border border-white/10 rounded-xl flex flex-col gap-2">
                       <input
@@ -264,12 +279,12 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
         {/* Bottom User Profile Section */}
         <div className="p-4 border-t border-white/10 bg-black/20 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-md">
-                { username || user?.username?.[0]?.toUpperCase() || 'CC'}
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 shrink-0 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-md">
+                {avatarInitial}
               </div>
               <div className="overflow-hidden">
-                <p className="text-xs font-semibold text-white truncate">{username  || user?.username || 'Operator'}</p>
+                <p className="text-xs font-semibold text-white truncate">{displayName}</p>
                 <p className="text-[10px] text-emerald-400 font-mono">● Online</p>
               </div>
             </div>
@@ -287,8 +302,11 @@ export const VerticalRail: React.FC<VerticalRailProps> = ({
               ⚙️ Settings
             </button>
             <button 
-              onClick={logout}
-              className="py-2 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium transition border border-red-500/20 flex items-center justify-center gap-1.5"
+              type="button"
+              disabled={isLoggingOut}
+              onClick={() => void handleLogout()}
+              aria-label="Logout"
+              className="py-2 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 disabled:opacity-50 text-red-400 text-xs font-medium transition border border-red-500/20 flex items-center justify-center gap-1.5"
             >
               🚪
             </button>

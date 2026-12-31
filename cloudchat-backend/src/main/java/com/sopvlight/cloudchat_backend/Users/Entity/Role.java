@@ -1,5 +1,5 @@
 package com.sopvlight.cloudchat_backend.Users.Entity;
 
 public enum Role {
-    SUPER_ADMIN, STANDARDs_ADMIN, USER
+    SUPER_ADMIN, STANDARD_ADMIN, USER
 }

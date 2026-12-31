@@ -38,6 +38,6 @@ export const chatApi = {
         await api.put(`/messages/edit/${id}`, dto);
     },
     async deleteMessage(threadId: number, id: number): Promise<void> {
-        await api.delete(`messages/delete/${threadId}/${id}`);
+        await api.delete(`/messages/delete/${threadId}/${id}`);
     },
 };

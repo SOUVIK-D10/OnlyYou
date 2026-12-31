@@ -18,7 +18,7 @@ public interface DirectMessageThreadRepo extends JpaRepository<DirectMessageThre
             FROM DirectMessageThread t
             WHERE (t.userOneId = :u1 AND t.userTwoId = :u2) OR (t.userOneId = :u2 AND t.userTwoId = :u1)
             """)
-    Optional<Integer> findIdByUserOneIdAndUserTwoId(@Param("u1") Integer userOneId, @Param("u2") Integer userTwoId);
+    Optional<Long> findIdByUserOneIdAndUserTwoId(@Param("u1") Integer userOneId, @Param("u2") Integer userTwoId);
 
     @Query("""
             SELECT t

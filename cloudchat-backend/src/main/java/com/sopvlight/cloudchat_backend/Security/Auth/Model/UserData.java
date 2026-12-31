@@ -15,7 +15,7 @@ import io.jsonwebtoken.lang.Collections;
 
 public class UserData implements UserDetails{
     private Users user;
-    @Autowired
+
     public UserData(Users user){
         this.user=user;
     }
@@ -31,7 +31,7 @@ public class UserData implements UserDetails{
 
     @Override
     public String getUsername() {
-        return user.getEmail();
+        return user.getUsername();
     }
     
     public int getUserId(){
@@ -42,7 +42,7 @@ public class UserData implements UserDetails{
         return user.getRole();
     }
 
-    public String getUniqueName(){
-        return user.getUsername();
+    public String getEmail(){
+        return user.getEmail();
     }
 }
