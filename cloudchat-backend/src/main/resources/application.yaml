@@ -11,9 +11,10 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: ${JPA_SHOW_SQL:false}
 
   data:
     redis:
@@ -21,10 +22,16 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       ssl:
-        enabled: false
+        enabled: ${REDIS_SSL_ENABLED:false}
 
   cache:
-    type: redis
+    type: ${CACHE_TYPE:redis}
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
 
 software:
   jwt:
@@ -38,17 +45,13 @@ software:
     production-origin: ${CORS_PRODUCTION_ORIGIN:https://fluffy-lolly-682538.netlify.app}
     mode: ${CORS_MODE:development}
   cookie:
-    sameSite: ${SOFTWARE_COOKIE_SAMESITE:Lax}
+    sameSite: ${SOFTWARE_COOKIE_SAMESITE:None}
     secure: ${SOFTWARE_COOKIE_SECURE:true}
 
 logging:
   level:
     root: WARN
-    com.sopvlight.cloudchat_backend: DEBUG
+    com.sopvlight.cloudchat_backend: ${LOG_APP_LEVEL:INFO}
     org.springframework.web: INFO
-    org.springframework.security: DEBUG
+    org.springframework.security: ${LOG_SECURITY_LEVEL:WARN}
     org.hibernate.SQL: WARN
-  file:
-    name: logs/cloudchat-backend.log
-    max-size: 100MB
-    max-history: 1000
