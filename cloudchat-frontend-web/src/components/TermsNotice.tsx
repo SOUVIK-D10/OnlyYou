@@ -341,7 +341,7 @@ const TermsNotice = () => {
                 underline underline-offset-4
               "
             >
-              atherline01@gmail.com
+              souvikc286@gmail.com
             </a>
           </section>
         </div>
